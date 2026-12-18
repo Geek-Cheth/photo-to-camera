@@ -6,6 +6,7 @@ const frame = $('frame');
 const hint = $('hint');
 const file = $('file');
 let site = '';
+let tabId;
 let photo = '';
 let active = '';
 let busy = true;
@@ -35,10 +36,10 @@ function render(message, error = false) {
 
   if (message) hint.textContent = message;
   else if (elsewhere) hint.textContent = 'Turn off the site above to switch sites. Replacing the photo updates that site live.';
-  else if (active) hint.textContent = 'Photos update live. If the camera was already on, restart it on this site.';
-  else if (!site) hint.textContent = 'Open an HTTPS site or reload an existing tab to use your photo.';
+  else if (active) hint.textContent = 'This site can read new photos immediately. Restart video here if the camera was already on.';
+  else if (!site) hint.textContent = 'Open a supported HTTPS website to use your photo.';
   else if (!photo) hint.textContent = 'Drop a photo here or choose one from your device.';
-  else hint.textContent = 'Turn on before starting the camera. This site can read the photo while enabled.';
+  else hint.textContent = 'Turning on shares your photo with this site across tabs and visits, without a webcam prompt. Enable only on trusted sites.';
 }
 
 async function change(action) {
@@ -109,15 +110,34 @@ frame.ondrop = event => {
 const stopped = 'Photo feed stopped. Restart the camera on the site to use your webcam.';
 $('remove').onclick = () => change(async () => {
   const wasActive = active;
-  await storage.remove(['image', 'enabledOrigin']);
+  await send({ action: 'disable', removePhoto: true });
   active = photo = '';
   if (wasActive) return stopped;
 });
+async function send(message) {
+  if (!await chrome.runtime.sendMessage(message)) {
+    throw new TypeError('Could not update this site. Reload the page and try again.');
+  }
+}
+
 toggle.onclick = () => change(async () => {
-  const enabledOrigin = active ? '' : site;
-  await storage.set({ enabledOrigin });
-  active = enabledOrigin;
-  if (!active) return stopped;
+  if (active) {
+    await send({ action: 'disable' });
+    active = '';
+    return stopped;
+  }
+  // Chrome can close the toolbar popup to display its permission dialog.
+  // Let the worker finish that specific request even if this page goes away.
+  const pending = { origin: site, tabId, expires: Date.now() + 120000 };
+  const saving = chrome.storage.session.set({ pending });
+  const granted = await chrome.permissions.request({ origins: [hostPattern(site)] });
+  await saving;
+  if (!granted) {
+    await chrome.storage.session.remove('pending');
+    throw new TypeError('Site access declined. Your photo camera is off.');
+  }
+  await send({ action: 'enable', origin: site, tabId });
+  active = site;
 });
 for (const button of themes) {
   button.onclick = async () => {
@@ -129,7 +149,18 @@ for (const button of themes) {
 
 async function init() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab) site = await chrome.tabs.sendMessage(tab.id, 'camera-ready', { frameId: 0 }).catch(() => '');
+  if (tab?.url) {
+    try {
+      const url = new URL(tab.url);
+      hostPattern(url.origin);
+      if (!['chromewebstore.google.com', 'chrome.google.com', 'microsoftedge.microsoft.com'].includes(url.hostname)) {
+        site = url.origin;
+        tabId = tab.id;
+      }
+    } catch {
+      // Browser pages and insecure origins cannot run the camera adapter.
+    }
+  }
   const { theme = 'system', image = '', enabledOrigin = '' } = await storage.get(['theme', 'image', 'enabledOrigin']);
   photo = image;
   active = enabledOrigin;

@@ -1,0 +1,14 @@
+Use a still photo as your video on a website you choose. Show a profile image during a call, display a break slide or test a website's camera preview.
+
+Choose a photo or drop it into the popup. Check the website shown beside the switch, turn on Photo camera and allow access to that site. Start video on the page. If video was already running, restart it there.
+
+• Replace the photo while the video is running.
+• Use JPEG, PNG, WebP or AVIF files up to 25 MB.
+• Choose a light or dark theme, or follow your system setting.
+• Turn off sharing from any tab. The trash button also deletes the saved photo.
+
+One site can be enabled at a time. Your processed image, theme and selected site are saved locally in your browser. The extension has no account, analytics or developer upload service.
+
+Enable only a site you trust. Its scripts can read and share your photo without a webcam permission prompt across matching tabs and visits until you turn it off. The site handles the image under its own privacy policy. Microphone permissions stay with your browser.
+
+Works on supported top-level websites that use the standard browser camera API. Embedded video tools, desktop applications and sites that require hardware may behave differently. This extension cannot block physical webcam access. Always check your video preview before joining a call.

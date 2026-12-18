@@ -1,7 +1,8 @@
 # Photo to Camera artwork
 
-The built-in image generator produced [the original concept](concept.png). The [vector master](icon.svg) adapts the silhouette and landscape to a solid tile for legibility at toolbar sizes. Run `node scripts/icons.js` to generate the four PNG sizes under `extension/icons/`.
+The [vector master](icon.svg) depicts a tilted warm-ivory Polaroid landscape print locking directly into a satin-bezel optical camera lens on an anodized emerald-pine squircle, paired with an active mint camera indicator LED. High-contrast concentric rings and clean vector primitives ensure crisp legibility across browser toolbars (`16px` and `32px`), the extension popup header (`34px` in light and dark themes), `48px`, `128px`, and the [high-resolution render](concept.png).
 
-## Generation prompt
+## Regenerating icons and store artwork
 
-Design one original, bold flat vector-style app icon for Photo to Camera, a browser extension that uses a still photo as a webcam. Square format, transparent outside the mark. A deep pine teal rounded-square tile filling nearly the entire canvas with a single chunky ivory camera silhouette, front view. In place of the usual lens the camera contains a large simple photographic landscape cutout of teal mountain peaks and one warm apricot sun. Precise geometric curves, friendly, timeless Swiss graphic design. Extremely simplified for legibility at 16 pixels. No text, no letters, no shadow, no borders, no mockup, no gradients, no extra marks.
+- Run `node scripts/icons.js` to rasterize `16.png`, `32.png`, `48.png`, and `128.png` under `extension/icons/`.
+- Run `node scripts/artwork.js` to regenerate Chrome Web Store promotional tiles and `store/artwork/store-icon.png` (copied to `extension/icons/store.png`).

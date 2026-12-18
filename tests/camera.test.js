@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fixtureExtension } from '../scripts/fixture.js';
+import { rm } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-const extension = fileURLToPath(new URL('../extension', import.meta.url));
+const extension = await fixtureExtension('http://127.0.0.1/*');
 const servers = [];
 let context, worker, origin, otherOrigin, red, blue;
 
@@ -49,10 +50,19 @@ before(async () => {
 after(async () => {
   for (const server of servers) server.close();
   await context?.close();
+  await rm(extension, { recursive: true, force: true });
 });
 
-function configure(image, enabledOrigin = origin) {
-  return worker.evaluate(settings => chrome.storage.local.set(settings), { image, enabledOrigin });
+async function configure(image, enabledOrigin = origin) {
+  await worker.evaluate(async settings => {
+    const installed = await chrome.scripting.getRegisteredContentScripts();
+    if (settings.enabledOrigin && !installed.length) {
+      await chrome.scripting.registerContentScripts(scripts.map(script => ({
+        ...script, matches: [hostPattern(settings.enabledOrigin)], runAt: 'document_start',
+      })));
+    }
+    await chrome.storage.local.set(settings);
+  }, { image, enabledOrigin });
 }
 
 async function capture(t, constraints, url = origin) {
@@ -137,7 +147,16 @@ test('audio-only requests use the native microphone while enabled', async t => {
 });
 
 test('popup picks, persists, enables and removes a photo for the current tab', async t => {
-  await worker.evaluate(() => chrome.storage.local.clear());
+  await worker.evaluate(async () => {
+    await chrome.scripting.unregisterContentScripts();
+    await chrome.storage.local.clear();
+    // A required test grant cannot be revoked by the extension. Record
+    // the release request instead and check the exact host below.
+    chrome.permissions.remove = async args => {
+      globalThis.removedGrant = args;
+      return true;
+    };
+  });
   const page = await context.newPage();
   t.after(() => page.close());
   await page.goto(origin);
@@ -178,6 +197,8 @@ test('popup picks, persists, enables and removes a photo for the current tab', a
   await page.waitForFunction(() =>
     document.querySelector('video').srcObject.getVideoTracks()[0].readyState === 'ended');
   assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get()), { theme: 'dark' });
+  assert.deepEqual(await worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()), []);
+  assert.deepEqual(await worker.evaluate(() => globalThis.removedGrant), { origins: ['http://127.0.0.1/*'] });
 });
 
 test('a broken enabled image rejects capture without falling back to hardware', async t => {
@@ -212,4 +233,39 @@ test('portrait requests get a centered crop at the requested resolution', async 
   });
   assert.deepEqual(result.slice(0, 2), [320, 640]);
   assert.ok(result[2] > 230, 'Top left corner should be within the red center stripe');
+});
+
+test('only a matching, unexpired grant completes a switch after the popup closes', async t => {
+  const page = await context.newPage();
+  t.after(() => page.close());
+  await page.goto(origin);
+  await page.bringToFront();
+  const results = await worker.evaluate(async ({ origin, image }) => {
+    await chrome.scripting.unregisterContentScripts();
+    await chrome.storage.local.clear();
+    await chrome.storage.local.set({ image });
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const pending = { origin, tabId: tab.id, expires: Date.now() - 1000 };
+    const grant = [hostPattern(origin)];
+    const read = async () => (await chrome.storage.local.get('enabledOrigin')).enabledOrigin || '';
+    const states = [];
+    await finishGrant(grant);
+    states.push(await read());
+    await chrome.storage.session.set({ pending });
+    await finishGrant(grant);
+    states.push(await read());
+    pending.expires = Date.now() + 120000;
+    await chrome.storage.session.set({ pending });
+    await finishGrant(['https://other.example/*']);
+    states.push(await read());
+    await finishGrant(grant);
+    states.push(await read());
+    return states;
+  }, { origin, image: red });
+  assert.deepEqual(results, ['', '', '', origin]);
+  await page.reload();
+  await page.evaluate(async () => {
+    document.querySelector('video').srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
+  });
+  await expectPhoto(page, [255, 0, 0]);
 });

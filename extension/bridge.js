@@ -1,4 +1,6 @@
 (() => {
+  if (globalThis.photoCameraBridge) return;
+  globalThis.photoCameraBridge = true;
   const origin = location.origin;
   let requested = false;
   let version = 0;
@@ -31,8 +33,7 @@
     if (requested) respond();
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message === 'camera-ready') reply(origin);
+  chrome.runtime.onMessage.addListener((message) => {
     if (message === 'camera-changed') refresh();
   });
   window.addEventListener('pageshow', event => {

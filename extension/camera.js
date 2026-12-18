@@ -2,7 +2,7 @@
   'use strict';
 
   const devices = navigator.mediaDevices;
-  if (!devices?.getUserMedia) return;
+  if (!devices?.getUserMedia || devices.getUserMedia.photoCamera) return;
 
   const nativeGetUserMedia = devices.getUserMedia;
   const pending = new Map();
@@ -220,6 +220,7 @@
     }
   }
 
+  Object.defineProperty(getUserMedia, 'photoCamera', { value: true });
   Object.defineProperty(devices, 'getUserMedia', {
     configurable: true,
     writable: true,

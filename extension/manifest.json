@@ -2,9 +2,11 @@
   "manifest_version": 3,
   "name": "Photo to Camera",
   "description": "Choose a photo to use as your camera on one website at a time.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "permissions": [
-    "storage"
+    "storage",
+    "activeTab",
+    "scripting"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -19,36 +21,16 @@
   "background": {
     "service_worker": "worker.js"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
-      ],
-      "js": [
-        "bridge.js"
-      ],
-      "run_at": "document_start",
-      "world": "ISOLATED"
-    },
-    {
-      "matches": [
-        "https://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
-      ],
-      "js": [
-        "camera.js"
-      ],
-      "run_at": "document_start",
-      "world": "MAIN"
-    }
-  ],
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
     "48": "icons/48.png",
-    "128": "icons/128.png"
-  }
+    "128": "icons/store.png"
+  },
+  "minimum_chrome_version": "123",
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ]
 }
