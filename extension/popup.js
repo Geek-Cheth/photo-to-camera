@@ -34,10 +34,10 @@ function render(message, error = false) {
   hint.classList.toggle('error', error);
 
   if (message) hint.textContent = message;
-  else if (elsewhere) hint.textContent = 'Active on another site. Turn it off here before switching sites. Replacing the photo updates that site live.';
+  else if (elsewhere) hint.textContent = 'Turn off the site above to switch sites. Replacing the photo updates that site live.';
   else if (active) hint.textContent = 'Photos update live. If the camera was already on, restart it on this site.';
   else if (!site) hint.textContent = 'Open an HTTPS site or reload an existing tab to use your photo.';
-  else if (!photo) hint.textContent = 'Choose or drop a photo. It stays on this device until you enable it for a site.';
+  else if (!photo) hint.textContent = 'Drop a photo here or choose one from your device.';
   else hint.textContent = 'Turn on before starting the camera. This site can read the photo while enabled.';
 }
 

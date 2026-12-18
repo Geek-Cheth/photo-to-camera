@@ -186,9 +186,15 @@
     const video = constraints?.video;
     if (!video) return nativeGetUserMedia.call(this, constraints);
 
-    const start = revision;
-    const state = await requestState();
-    if (start !== revision) throw changed();
+    // Settings can change while the service worker is waking up. Retry the
+    // read before deciding whether to open a physical camera.
+    let start = revision;
+    let state = await requestState();
+    if (start !== revision) {
+      start = revision;
+      state = await requestState();
+      if (start !== revision) throw changed();
+    }
     if (!state.enabled) return nativeGetUserMedia.call(this, constraints);
 
     const bitmap = await decode(state.image);

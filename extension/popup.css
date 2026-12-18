@@ -50,13 +50,6 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   background: #c2ded5 url(landscape.svg) center / cover;
   isolation: isolate;
 }
-#frame::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 0 1px #1554470d;
-  border-radius: inherit;
-}
 #frame.drag { outline: 3px solid var(--accent); outline-offset: 3px; }
 #preview, #choose { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .pick, #remove {

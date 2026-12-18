@@ -179,3 +179,37 @@ test('popup picks, persists, enables and removes a photo for the current tab', a
     document.querySelector('video').srcObject.getVideoTracks()[0].readyState === 'ended');
   assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get()), { theme: 'dark' });
 });
+
+test('a broken enabled image rejects capture without falling back to hardware', async t => {
+  await configure('data:image/jpeg;base64,broken');
+  const page = await context.newPage();
+  t.after(() => page.close());
+  await page.goto(origin);
+  assert.equal(await page.evaluate(() => navigator.mediaDevices.getUserMedia({ video: true })
+    .then(() => 'unexpected camera', error => error.name)), 'NotReadableError');
+});
+
+test('portrait requests get a centered crop at the requested resolution', async t => {
+  const striped = await context.pages()[0].evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(0, 0, 1200, 600);
+    ctx.fillStyle = 'red';
+    ctx.fillRect(400, 0, 400, 600);
+    return canvas.toDataURL('image/jpeg');
+  });
+  await configure(striped);
+  const { page } = await capture(t, { video: { width: { exact: 320 }, height: { ideal: 640 } } });
+  await expectPhoto(page, [255, 0, 0]);
+  const result = await page.evaluate(() => {
+    const video = document.querySelector('video');
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.drawImage(video, 0, 0, 1, 1, 0, 0, 1, 1);
+    return [video.videoWidth, video.videoHeight, ctx.getImageData(0, 0, 1, 1).data[0]];
+  });
+  assert.deepEqual(result.slice(0, 2), [320, 640]);
+  assert.ok(result[2] > 230, 'Top left corner should be within the red center stripe');
+});
