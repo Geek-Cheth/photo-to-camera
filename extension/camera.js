@@ -1,0 +1,222 @@
+(() => {
+  'use strict';
+
+  const devices = navigator.mediaDevices;
+  if (!devices?.getUserMedia) return;
+
+  const nativeGetUserMedia = devices.getUserMedia;
+  const pending = new Map();
+  const active = new Set();
+  let revision = 0;
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
+    const message = event.data;
+    if (message?.type !== 'photo-camera:state') return;
+    if (message.id !== undefined) {
+      pending.get(message.id)?.(message.state);
+      return;
+    }
+
+    if (typeof message.state?.enabled !== 'boolean') return;
+    revision++;
+    // Do not retain or decode a photo supplied with a disabled state.
+    const image = message.state.enabled ? message.state.image : null;
+    for (const update of active) update(image);
+  });
+
+  function requestState() {
+    return new Promise((resolve, reject) => {
+      const id = crypto.randomUUID();
+      // Only an explicit disabled reply may open the physical camera.
+      const timeout = setTimeout(() => finish(null), 3000);
+      function finish(state) {
+        clearTimeout(timeout);
+        pending.delete(id);
+        if (typeof state?.enabled !== 'boolean') {
+          reject(new DOMException('Photo camera state unavailable.', 'NotReadableError'));
+        } else {
+          resolve(state.enabled ? { enabled: true, image: state.image } : { enabled: false });
+        }
+      }
+      pending.set(id, finish);
+      try {
+        window.postMessage({ type: 'photo-camera:request', id }, location.origin);
+      } catch {
+        finish(null);
+      }
+    });
+  }
+
+  function bounded(value, fallback, limit) {
+    const target = typeof value === 'number' ? value : value?.exact ?? value?.ideal;
+    const preferred = Number.isFinite(target) && target > 0 ? target : fallback;
+    const min = Number.isFinite(value?.min) ? value.min : 1;
+    const max = Number.isFinite(value?.max) ? value.max : limit;
+    return Math.round(Math.max(1, Math.min(limit, max, Math.max(min, preferred))));
+  }
+
+  async function decode(image) {
+    const prefix = 'data:image/jpeg;base64,';
+    try {
+      if (typeof image === 'string' && image.startsWith(prefix)) {
+        // Decode locally without fetching a URL or relying on the page's img-src policy.
+        const raw = atob(image.slice(prefix.length));
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        return await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+      }
+    } catch {
+      // Report the same error for missing and corrupt photos.
+    }
+    throw new DOMException('Photo camera image unavailable.', 'NotReadableError');
+  }
+
+  // Native MediaStream.clone() can bypass the track's JavaScript clone method.
+  function watchStream(stream) {
+    Object.defineProperty(stream, 'clone', {
+      configurable: true,
+      writable: true,
+      value() {
+        return watchStream(new MediaStream(this.getTracks().map((track) => track.clone())));
+      },
+    });
+    return stream;
+  }
+
+  function photoStream(video, bitmap) {
+    let canvas;
+    let context;
+    const tracks = new Set();
+    let timer;
+    let generation = 0;
+
+    function paint() {
+      const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
+      const width = bitmap.width * scale;
+      const height = bitmap.height * scale;
+      context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    }
+
+    function watchTrack(track) {
+      tracks.add(track);
+      const clone = track.clone;
+      Object.defineProperty(track, 'clone', {
+        configurable: true,
+        writable: true,
+        value() {
+          const copy = clone.call(this);
+          if (tracks.has(this)) watchTrack(copy);
+          return copy;
+        },
+      });
+    }
+
+    function close() {
+      if (!bitmap) return;
+      active.delete(update);
+      clearInterval(timer);
+      generation++;
+      bitmap.close();
+      bitmap = null;
+      // Clear the backing canvas even if a site made a clone outside our wrappers.
+      if (context) {
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      for (const track of tracks) track.stop();
+      tracks.clear();
+    }
+
+    async function update(image) {
+      if (!image) return close();
+      const current = ++generation;
+      try {
+        const next = await decode(image);
+        if (generation !== current) {
+          next.close();
+          return;
+        }
+        bitmap.close();
+        bitmap = next;
+        paint();
+      } catch {
+        if (generation === current) close();
+      }
+    }
+
+    try {
+      canvas = document.createElement('canvas');
+      const height = bounded(video.height, 720, 1920);
+      canvas.width = bounded(video.width, height * 16 / 9, 1920);
+      canvas.height = bounded(video.height, canvas.width * 9 / 16, 1920);
+      const fps = bounded(video.frameRate, 30, 60);
+      context = canvas.getContext('2d', { alpha: false });
+      if (!context) throw new DOMException('Photo canvas unavailable.', 'NotReadableError');
+      const stream = canvas.captureStream(fps);
+      const [track] = stream.getVideoTracks();
+      if (!track) throw new DOMException('Photo track unavailable.', 'NotReadableError');
+      watchTrack(track);
+      paint();
+      active.add(update);
+      timer = setInterval(() => {
+        // stop() does not fire an ended event.
+        for (const track of tracks) {
+          if (track.readyState === 'ended') tracks.delete(track);
+        }
+        if (tracks.size === 0) return close();
+        try {
+          paint();
+        } catch {
+          close();
+        }
+      }, 1000 / fps);
+      return { stream: watchStream(stream), close };
+    } catch (error) {
+      close();
+      throw error;
+    }
+  }
+
+  function changed() {
+    return new DOMException('Photo camera state changed during capture.', 'AbortError');
+  }
+
+  async function getUserMedia(constraints) {
+    const video = constraints?.video;
+    if (!video) return nativeGetUserMedia.call(this, constraints);
+
+    const start = revision;
+    const state = await requestState();
+    if (start !== revision) throw changed();
+    if (!state.enabled) return nativeGetUserMedia.call(this, constraints);
+
+    const bitmap = await decode(state.image);
+    if (start !== revision) {
+      bitmap.close();
+      throw changed();
+    }
+
+    const { stream, close } = photoStream(video, bitmap);
+    let microphone;
+    try {
+      const audio = constraints.audio;
+      if (audio) {
+        microphone = await nativeGetUserMedia.call(this, { audio, video: false });
+        if (stream.getVideoTracks()[0].readyState === 'ended') throw changed();
+        for (const track of microphone.getAudioTracks()) stream.addTrack(track);
+      }
+      return stream;
+    } catch (error) {
+      close();
+      microphone?.getTracks().forEach((track) => track.stop());
+      throw error;
+    }
+  }
+
+  Object.defineProperty(devices, 'getUserMedia', {
+    configurable: true,
+    writable: true,
+    value: getUserMedia,
+  });
+})();

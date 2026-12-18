@@ -1,0 +1,17 @@
+{
+  "name": "photo-to-camera",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1",
+    "build": "node scripts/build.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "fflate": "0.8.4",
+    "playwright": "1.66.1"
+  }
+}

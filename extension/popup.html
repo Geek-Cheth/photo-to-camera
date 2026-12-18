@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Photo to Camera</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <img width="34" height="34" src="icons/128.png" alt="">
+    <h1>Photo to Camera</h1>
+    <div class="themes" role="group" aria-label="Theme">
+      <button data-mode="system" title="Use system theme" aria-label="Use system theme" aria-pressed="true">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></svg>
+      </button>
+      <button data-mode="light" title="Light theme" aria-label="Light theme" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+      </button>
+      <button data-mode="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9.1 9.1 0 1 0 10 10Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section id="frame" aria-label="Camera preview">
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
+      <img id="preview" alt="Your camera photo" hidden>
+      <button id="choose">
+        <span class="pick">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          <span id="label">Choose photo</span>
+        </span>
+      </button>
+      <button id="remove" aria-label="Remove photo" title="Remove photo" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7"/></svg>
+      </button>
+    </section>
+
+    <div class="controls">
+      <div class="site">
+        <span id="status">Photo camera off</span>
+        <span id="host"></span>
+      </div>
+      <button id="toggle" role="switch" aria-label="Photo camera" aria-describedby="host hint" aria-checked="false" disabled></button>
+    </div>
+    <p id="hint" role="status"></p>
+  </main>
+</body>
+</html>
