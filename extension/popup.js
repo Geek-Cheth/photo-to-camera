@@ -7,6 +7,8 @@ const hint = $('hint');
 const file = $('file');
 const preview = $('preview');
 const settings = $('settings');
+const upright = { rotation: 0, flipX: false, flipY: false };
+let orientation = upright;
 const options = document.querySelectorAll('input[name=framing]');
 const descriptions = {
   original: 'Send the full photo at its saved pixel dimensions.',
@@ -45,10 +47,44 @@ function showFraming() {
   frame.dataset.framing = framing;
   for (const option of options) option.checked = option.value === framing;
   $('framing-note').textContent = descriptions[framing];
+  const { rotation, flipX, flipY } = orientation;
+  const sideways = rotation % 180 !== 0;
+  $('orientation').hidden = !photo;
+  $('angle').textContent = rotation + '°';
+  $('flip-x').setAttribute('aria-pressed', String(flipX));
+  $('flip-y').setAttribute('aria-pressed', String(flipY));
+  $('reset').disabled = busy || !(rotation || flipX || flipY);
+  preview.classList.toggle('sideways', sideways);
+  preview.style.transform = `scale(${flipX ? -1 : 1}, ${flipY ? -1 : 1}) rotate(${rotation}deg)`;
+  const { naturalWidth: w, naturalHeight: h } = preview;
   $('size').textContent = framing === 'original'
-    ? (preview.naturalWidth ? preview.naturalWidth + ' × ' + preview.naturalHeight : '')
+    ? (w ? (sideways ? h + ' × ' + w : w + ' × ' + h) : '')
     : '16:9 preview';
 }
+
+function orient(next) {
+  if (busy || !photo) return;
+  const previous = orientation;
+  orientation = next;
+  showFraming();
+  storage.set({ orientation }).catch(() => {
+    if (orientation !== next) return;
+    orientation = previous;
+    render('Could not save photo orientation. Please try again.', true);
+  });
+}
+
+function rotate(degrees) {
+  const { rotation, flipX, flipY } = orientation;
+  // Rotate the displayed image, including any flips already applied.
+  orient({ rotation: (rotation + degrees + 360) % 360, flipX: flipY, flipY: flipX });
+}
+
+$('left').onclick = () => rotate(-90);
+$('right').onclick = () => rotate(90);
+$('flip-x').onclick = () => orient({ ...orientation, flipX: !orientation.flipX });
+$('flip-y').onclick = () => orient({ ...orientation, flipY: !orientation.flipY });
+$('reset').onclick = () => orient(upright);
 
 preview.onload = showFraming;
 for (const option of options) {
@@ -77,7 +113,7 @@ function render(message, error = false) {
   $('label').textContent = photo ? 'Replace photo' : 'Choose photo';
   frame.classList.toggle('loaded', Boolean(photo));
   $('live').hidden = !active;
-  preview.hidden = $('size').hidden = $('remove').hidden = !photo;
+  $('viewport').hidden = $('size').hidden = $('remove').hidden = !photo;
   if (!photo) preview.removeAttribute('src');
   else if (preview.src !== photo) preview.src = photo;
   showFraming();
@@ -145,7 +181,8 @@ function choose(source) {
   if (!source) return;
   change(async () => {
     const { image, resized } = await normalize(source);
-    await storage.set({ image });
+    await storage.set({ image, orientation: upright });
+    orientation = upright;
     photo = image;
     if (resized) return 'Large photo scaled down. The full image is available in Original and Fit.';
   });
@@ -171,6 +208,7 @@ const stopped = 'Photo feed stopped. Restart the camera on the site to use your 
 $('remove').onclick = () => change(async () => {
   const wasActive = active;
   await send({ action: 'disable', removePhoto: true });
+  orientation = upright;
   active = photo = '';
   if (wasActive) return stopped;
 });
@@ -221,9 +259,16 @@ async function init() {
       // Browser pages and insecure origins cannot run the camera adapter.
     }
   }
-  const { theme = 'system', image = '', enabledOrigin = '', framing: saved } =
-    await storage.get(['theme', 'image', 'enabledOrigin', 'framing']);
+  const { theme = 'system', image = '', enabledOrigin = '', framing: saved, orientation: pose } =
+    await storage.get(['theme', 'image', 'enabledOrigin', 'framing', 'orientation']);
   if (Object.hasOwn(descriptions, saved)) framing = saved;
+  if (image && pose) {
+    orientation = {
+      rotation: [90, 180, 270].includes(pose.rotation) ? pose.rotation : 0,
+      flipX: pose.flipX === true,
+      flipY: pose.flipY === true,
+    };
+  }
   photo = image;
   active = enabledOrigin;
   setTheme(theme);

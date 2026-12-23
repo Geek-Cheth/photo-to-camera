@@ -8,7 +8,7 @@ Let the user present one chosen still image as a camera video stream on a websit
 
 ### storage
 
-Store the processed photo, theme, framing preference and one enabled origin in the local browser profile. A short-lived session entry identifies the target tab and site while Chrome requests permission. This lets the extension finish the switch action if the popup closes.
+Store the processed photo, theme, framing preference, photo orientation and one enabled origin in the local browser profile. A short-lived session entry identifies the target tab and site while Chrome requests permission. This lets the extension finish the switch action if the popup closes.
 
 ### activeTab
 

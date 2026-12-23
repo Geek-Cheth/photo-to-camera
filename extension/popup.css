@@ -55,17 +55,30 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 #settings[aria-expanded=true] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #settings svg { transition: transform .18s; }
 #settings[aria-expanded=true] svg { transform: rotate(30deg); }
-#framing { margin-bottom: 15px; }
+body:has(#framing:not([hidden])) { padding-block: 14px; }
+header:has(#settings[aria-expanded=true]) { margin-bottom: 14px; }
+#framing { margin-bottom: 12px; }
+#framing:not([hidden]) ~ .controls { margin: 14px 0 12px; }
+#framing:not([hidden]) ~ #hint { padding-top: 10px; line-height: 1.45; }
 .row { display: flex; justify-content: space-between; align-items: center; font-size: .84rem; }
 #live { font-size: .75rem; color: var(--accent); }
-.options {
-  margin: 7px 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+.options, #orientation {
   border-radius: 12px;
   background: var(--surface);
   padding: 3px;
 }
+.options {
+  margin: 7px 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+#orientation { display: flex; align-items: center; margin-top: 9px; gap: 2px; }
+#orientation button { flex: 1; height: 32px; border-radius: 9px; color: var(--muted); }
+#orientation button:focus-visible { outline-offset: 0; }
+#orientation button:enabled:hover { background: var(--paper); color: var(--accent); }
+#orientation span { width: 1px; height: 16px; background: var(--divider); margin: 0 4px; }
+#orientation #reset { flex: 0 0 66px; font-size: .8rem; font-weight: 550; }
+#angle { width: 36px; text-align: center; font-variant-numeric: tabular-nums; font-size: .8rem; }
 .options label {
   position: relative;
   display: flex;
@@ -81,7 +94,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .options input { position: absolute; inset: 0; margin: 0; cursor: pointer; opacity: 0; width: 100%; height: 100%; }
 .options svg { width: 16px; height: 16px; }
 .options label:hover { color: var(--ink); }
-.options label:has(:checked) { background: var(--paper); color: var(--accent); box-shadow: 0 1px 4px #0d241d25; }
+.options label:has(:checked), #orientation button[aria-pressed=true] {
+  background: var(--paper);
+  color: var(--accent);
+  box-shadow: 0 1px 4px #0d241d25;
+}
 .options label:has(:focus-visible) { outline: 2px solid var(--accent); }
 #framing-note, #size { margin: 0; font-size: .76rem; color: var(--muted); }
 #frame {
@@ -101,15 +118,27 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   aspect-ratio: auto;
   background: none;
 }
-#preview {
+#viewport {
+  position: relative;
   grid-column: 1 / -1;
-  width: 100%;
   min-width: 0;
   aspect-ratio: 16/9;
-  object-fit: contain;
+  width: 100%;
+  overflow: hidden;
   border-radius: inherit;
+}
+#preview {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   background: #000;
 }
+/* Swap the object-fit box before rotating it back into the 16:9 viewport. */
+#preview.sideways { width: calc(100% * 9 / 16); height: calc(100% * 16 / 9); }
 #frame.loaded[data-framing=original] #preview { background: var(--surface); }
 #frame.loaded[data-framing=crop] #preview { object-fit: cover; }
 #size { margin-right: auto; font-variant-numeric: tabular-nums; }

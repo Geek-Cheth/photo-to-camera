@@ -48,7 +48,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  await worker.evaluate(() => chrome.storage.local.remove('framing'));
+  await worker.evaluate(() => chrome.storage.local.remove(['framing', 'orientation']));
 });
 
 after(async () => {
@@ -236,11 +236,17 @@ async function markedPhoto(width, height) {
   }, { width, height });
 }
 
-function corners(left, top, right, bottom) {
+// Read the corner colors in row order, from top left to bottom right.
+function corners(left, top, right, bottom, order = 'RGBY') {
+  const colors = { R: [255, 0, 0], G: [0, 255, 0], B: [0, 0, 255], Y: [255, 255, 0] };
   return [
-    [left + 8, top + 8, [255, 0, 0]], [right - 8, top + 8, [0, 255, 0]],
-    [left + 8, bottom - 8, [0, 0, 255]], [right - 8, bottom - 8, [255, 255, 0]],
+    [left + 8, top + 8, colors[order[0]]], [right - 8, top + 8, colors[order[1]]],
+    [left + 8, bottom - 8, colors[order[2]]], [right - 8, bottom - 8, colors[order[3]]],
   ];
+}
+
+async function setOrientation(rotation, { flipX = false, flipY = false } = {}) {
+  await worker.evaluate(orientation => chrome.storage.local.set({ orientation }), { rotation, flipX, flipY });
 }
 
 async function expectFrame(page, width, height, samples) {
@@ -304,6 +310,62 @@ test('original uses decoded dimensions by default and survives live changes on o
   await expectFrame(page, 800, 400, corners(0, 0, 800, 400));
   assert.ok(await track.evaluate(original => original.readyState === 'live' &&
     document.querySelector('video').srcObject.getVideoTracks()[0] === original));
+});
+
+test('original applies saved clockwise rotation and live screen-axis flips before reset', async t => {
+  await configure(await markedPhoto(800, 400));
+  await setOrientation(90);
+  const { page } = await capture(t, { video: true });
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800, 'BRYG'));
+  await setOrientation(180);
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400, 'YBGR'));
+  await setOrientation(270);
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800, 'GYRB'));
+
+  await setOrientation(90, { flipX: true });
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800, 'RBGY'));
+  await setOrientation(90, { flipY: true });
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800, 'YGBR'));
+  await setOrientation(90, { flipX: true, flipY: true });
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800, 'GYRB'));
+  await setOrientation(0);
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400));
+});
+
+test('orientation changes live across original, fit and crop on the same stream and track', async t => {
+  await configure(await markedPhoto(800, 400));
+  const { page } = await capture(t, { video: { width: 640, height: 320 } });
+  const original = await page.evaluateHandle(() => {
+    const stream = document.querySelector('video').srcObject;
+    return { stream, track: stream.getVideoTracks()[0] };
+  });
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400));
+  await setOrientation(90);
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800, 'BRYG'));
+
+  await worker.evaluate(() => chrome.storage.local.set({ framing: 'fit' }));
+  const black = [0, 0, 0];
+  const bars = [[8, 160, black], [232, 160, black], [408, 160, black], [632, 160, black]];
+  await expectFrame(page, 640, 320, [...corners(240, 0, 400, 320, 'BRYG'), ...bars]);
+  await setOrientation(90, { flipX: true });
+  await expectFrame(page, 640, 320, [...corners(240, 0, 400, 320, 'RBGY'), ...bars]);
+
+  // The centered crop keeps the two middle bands, now running horizontally.
+  await worker.evaluate(() => chrome.storage.local.set({ framing: 'crop' }));
+  const cyan = [0, 255, 255];
+  const magenta = [255, 0, 255];
+  await expectFrame(page, 640, 320, [
+    [8, 8, cyan], [632, 8, cyan], [8, 312, magenta], [632, 312, magenta],
+  ]);
+  await setOrientation(90, { flipX: true, flipY: true });
+  await expectFrame(page, 640, 320, [
+    [8, 8, magenta], [632, 8, magenta], [8, 312, cyan], [632, 312, cyan],
+  ]);
+  await worker.evaluate(() => chrome.storage.local.remove('orientation'));
+  await expectFrame(page, 640, 320, corners(0, 0, 640, 320));
+  assert.ok(await original.evaluate(({ stream, track }) =>
+    document.querySelector('video').srcObject === stream &&
+    stream.getVideoTracks()[0] === track && track.readyState === 'live'));
 });
 
 test('only a matching, unexpired grant completes a switch after the popup closes', async t => {
@@ -378,4 +440,48 @@ test('the gear preserves a tall upload and saves keyboard framing changes across
   await radio('Original').check();
   await popup.getByText('1200 × 2400').waitFor();
   assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get('framing')).framing), 'original');
+});
+
+test('popup rotates a flipped photo as displayed, remembers it and clears edits on replacement', async t => {
+  await worker.evaluate(() => chrome.storage.local.clear());
+  const popup = await context.newPage();
+  t.after(() => popup.close());
+  popup.setDefaultTimeout(10000);
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  const openSettings = async () => {
+    await popup.waitForSelector('#hint:not(:empty)');
+    await popup.locator('#settings').click();
+  };
+  await openSettings();
+  assert.ok(await popup.locator('#orientation').isHidden());
+  const data = await markedPhoto(800, 400);
+  const upload = () => popup.locator('#file').setInputFiles({
+    name: 'sample.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(data.split(',')[1], 'base64'),
+  });
+  await upload();
+  await popup.getByText('800 × 400').waitFor();
+  const button = name => popup.getByRole('button', { name });
+  await button('Flip horizontally').click();
+  await button('Rotate 90° right').press('Enter');
+  await popup.getByText('400 × 800').waitFor();
+  assert.equal(await button('Flip vertically').getAttribute('aria-pressed'), 'true');
+  await popup.reload();
+  await openSettings();
+  await popup.getByText('400 × 800').waitFor();
+  assert.equal(await popup.locator('#angle').textContent(), '90°');
+  const { image, orientation } = await worker.evaluate(() => chrome.storage.local.get(['image', 'orientation']));
+  assert.deepEqual(orientation, { rotation: 90, flipX: false, flipY: true });
+  await configure(image);
+  const { page } = await capture(t, { video: true });
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800, 'YGBR'));
+  await button('Rotate 90° left').click();
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400, 'GRYB'));
+  await button('Reset orientation').click();
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400));
+  assert.ok(await button('Reset orientation').isDisabled());
+  await button('Flip vertically').click();
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400, 'BYRG'));
+  await upload();
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400));
+  assert.ok(await button('Reset orientation').isDisabled());
 });

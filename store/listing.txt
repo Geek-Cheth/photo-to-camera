@@ -3,12 +3,13 @@ Use a still photo as your video on a website you choose. Show a profile image du
 Choose a photo or drop it into the popup. Check the website shown beside the switch, turn on Photo camera and allow access to that site. Start video on the page. If video was already running, restart it there.
 
 • Keep the original photo size, fit the whole image inside the camera frame or crop it to fill the frame.
+• Rotate in 90° steps, flip horizontally or vertically, or reset the orientation.
 • Replace the photo while the video is running.
 • Use JPEG, PNG, WebP or AVIF files up to 25 MB.
 • Choose a light or dark theme, or follow your system setting.
 • Turn off sharing from any tab. The trash button also deletes the saved photo.
 
-One site can be enabled at a time. Your processed image, theme, framing and selected site are saved locally in your browser. The extension has no account, analytics or developer upload service.
+One site can be enabled at a time. Your processed image, theme, framing, orientation and selected site are saved locally in your browser. The extension has no account, analytics or developer upload service.
 
 Enable only a site you trust. Its scripts can read and share your photo without a webcam permission prompt across matching tabs and visits until you turn it off. The site handles the image under its own privacy policy. Microphone permissions stay with your browser.
 

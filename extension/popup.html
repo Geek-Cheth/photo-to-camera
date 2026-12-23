@@ -23,7 +23,7 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9.1 9.1 0 1 0 10 10Z"/></svg>
       </button>
     </div>
-    <button id="settings" title="Camera framing" aria-label="Camera framing settings" aria-controls="framing" aria-expanded="false">
+    <button id="settings" title="Camera framing and orientation" aria-label="Camera framing settings and photo orientation" aria-controls="framing" aria-expanded="false">
       <svg aria-hidden="true" viewBox="0 0 24 24">
         <path d="m9.5 4 .55-2h3.9l.55 2 2 .85 1.8-1.05 2.85 2.85L20 8.5l.8 2 2.2.55v3.9l-2.2.55-.8 2 1.15 1.85-2.85 2.85-1.8-1.05-2 .85-.55 2h-3.9l-.55-2-2-.85-1.8 1.05-2.85-2.85L4 17.5l-.8-2L1 14.95v-3.9l2.2-.55.8-2-1.15-1.85L5.7 3.8l1.8 1.05Z" transform="translate(1.2 .3) scale(.9)"/>
         <circle cx="12" cy="12" r="3.3"/>
@@ -55,11 +55,29 @@
         </label>
       </div>
       <p id="framing-note" aria-live="polite"></p>
+      <div id="orientation" role="group" aria-label="Photo orientation" hidden>
+        <button id="left" aria-label="Rotate 90° left" title="Rotate 90° left">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 2.1 8"/></svg>
+        </button>
+        <output id="angle" aria-label="Rotation">0°</output>
+        <button id="right" aria-label="Rotate 90° right" title="Rotate 90° right">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6m5.6 0a9 9 0 1 0-2.1 8"/></svg>
+        </button>
+        <span aria-hidden="true"></span>
+        <button id="flip-x" aria-label="Flip horizontally" title="Flip horizontally" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v20" stroke-dasharray="2 3"/><path d="M8 4 2 19h6ZM16 4l6 15h-6Z"/></svg>
+        </button>
+        <button id="flip-y" aria-label="Flip vertically" title="Flip vertically" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h20" stroke-dasharray="2 3"/><path d="M4 8 19 2v6ZM4 16l15 6v-6Z"/></svg>
+        </button>
+        <span aria-hidden="true"></span>
+        <button id="reset" aria-label="Reset orientation" title="Reset orientation" disabled>Reset</button>
+      </div>
     </section>
 
     <section id="frame" aria-label="Camera preview">
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
-      <img id="preview" alt="Your camera photo" hidden>
+      <div id="viewport" hidden><img id="preview" alt="Your camera photo"></div>
       <span id="size" hidden></span>
       <button id="choose">
         <span class="pick">

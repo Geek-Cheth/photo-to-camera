@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 · 2026-12-23
+
+- Open the gear to rotate a photo left or right in 90° steps, flip it horizontally or vertically, or reset its orientation.
+- The preview and live video update together in Original, Fit and Crop. A quarter turn swaps width and height in Original.
+- Orientation stays with the current photo. Replacing or removing it clears the edits while keeping your framing choice. The source file stays unchanged.
+- Reload previously open camera pages once after updating. No new permissions are required.
+
 ## 1.2.0 · 2026-12-23
 
 - The camera now sends the complete saved image at its own dimensions by default, including portrait photos.

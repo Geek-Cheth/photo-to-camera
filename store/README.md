@@ -6,7 +6,7 @@ The package and listing materials are ready for publisher review. This project d
 
 Use the intended publisher's [Developer Dashboard](https://chrome.google.com/webstore/devconsole). Confirm [developer registration](https://developer.chrome.com/docs/webstore/register), any required one-time fee, two-step verification, contact email verification and the account's applicable identity or trader declarations. Only the publisher can make those declarations.
 
-Download [photo-to-camera-1.2.0.zip](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.2.0/photo-to-camera-1.2.0.zip) and verify it against [SHA256SUMS](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.2.0/SHA256SUMS). Alternatively, run `npm ci`, `npm test` and `npm run build` after [setting up Chromium](../CONTRIBUTING.md). The ZIP contains the extension at its root. Upload this ZIP alone. Do not upload the repository archive or the listing materials as the extension.
+Download [photo-to-camera-1.3.0.zip](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.3.0/photo-to-camera-1.3.0.zip) and verify it against [SHA256SUMS](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.3.0/SHA256SUMS). Alternatively, run `npm ci`, `npm test` and `npm run build` after [setting up Chromium](../CONTRIBUTING.md). The ZIP contains the extension at its root. Upload this ZIP alone. Do not upload the repository archive or the listing materials as the extension.
 
 For a first listing, use **New item**. For an update, use the existing item's Package tab and a higher manifest version. See [Google's publishing workflow](https://developer.chrome.com/docs/webstore/publish).
 

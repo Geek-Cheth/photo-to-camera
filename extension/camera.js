@@ -27,8 +27,15 @@
   function cameraState(state) {
     // Do not retain or decode a photo supplied with a disabled state.
     if (!state.enabled) return { enabled: false };
-    const { image, framing } = state;
-    return { enabled: true, image, framing: framing === 'fit' || framing === 'crop' ? framing : 'original' };
+    const { image, framing, orientation } = state;
+    return {
+      enabled: true,
+      image,
+      framing: framing === 'fit' || framing === 'crop' ? framing : 'original',
+      rotation: [90, 180, 270].includes(orientation?.rotation) ? orientation.rotation : 0,
+      flipX: orientation?.flipX === true,
+      flipY: orientation?.flipY === true,
+    };
   }
 
   function requestState() {
@@ -112,30 +119,47 @@
     let frame;
     let canvas;
     let context;
+    let scale;
     const tracks = new Set();
     let timer;
     let generation = 0;
+    let incoming;
 
     function resize() {
-      const { width, height } = state.framing === 'original' ? bitmap : frame;
+      const sideways = state.rotation === 90 || state.rotation === 270;
+      const photoWidth = sideways ? bitmap.height : bitmap.width;
+      const photoHeight = sideways ? bitmap.width : bitmap.height;
+      const original = state.framing === 'original';
+      const width = original ? photoWidth : frame.width;
+      const height = original ? photoHeight : frame.height;
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
+      const constrainScale = state.framing === 'fit' ? Math.min : Math.max;
+      scale = original ? 1 : constrainScale(width / photoWidth, height / photoHeight);
     }
 
-    function paint() {
-      if (state.framing === 'original') {
-        context.drawImage(bitmap, 0, 0);
-        return;
-      }
-      const fit = state.framing === 'fit';
-      if (fit) {
+    function paint(heartbeat = false) {
+      if (state.framing === 'fit') {
         context.fillStyle = '#000';
         context.fillRect(0, 0, canvas.width, canvas.height);
       }
-      const scale = (fit ? Math.min : Math.max)(canvas.width / bitmap.width, canvas.height / bitmap.height);
       const width = bitmap.width * scale;
       const height = bitmap.height * scale;
-      context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+      context.save();
+      try {
+        context.translate(canvas.width / 2, canvas.height / 2);
+        // Canvas applies the rotation first, so flips act along the screen axes.
+        context.scale(state.flipX ? -1 : 1, state.flipY ? -1 : 1);
+        context.rotate(state.rotation * Math.PI / 180);
+        if (heartbeat && state.framing === 'original') {
+          // Redraw the first source pixel at its transformed position.
+          context.drawImage(bitmap, 0, 0, 1, 1, -width / 2, -height / 2, 1, 1);
+        } else {
+          context.drawImage(bitmap, -width / 2, -height / 2, width, height);
+        }
+      } finally {
+        context.restore();
+      }
     }
 
     function watchTrack(track) {
@@ -160,6 +184,7 @@
       bitmap.close();
       bitmap = null;
       state = null;
+      incoming = null;
       // Clear the backing canvas even if a site made a clone outside our wrappers.
       if (context) {
         context.fillStyle = '#000';
@@ -171,9 +196,16 @@
 
     async function update(nextState) {
       if (!nextState.image) return close();
+      // Apply changes to an incoming photo when its existing decode finishes.
+      if (nextState.image === incoming?.image) {
+        incoming = nextState;
+        return;
+      }
       const current = ++generation;
+      incoming = null;
       try {
         if (nextState.image !== state.image) {
+          incoming = nextState;
           const next = await decode(nextState.image);
           if (generation !== current) {
             next.close();
@@ -181,10 +213,14 @@
           }
           bitmap.close();
           bitmap = next;
-        } else if (nextState.framing === state.framing) {
+          state = incoming;
+          incoming = null;
+        } else if (nextState.framing === state.framing && nextState.rotation === state.rotation &&
+                   nextState.flipX === state.flipX && nextState.flipY === state.flipY) {
           return;
+        } else {
+          state = nextState;
         }
-        state = nextState;
         resize();
         paint();
       } catch {
@@ -212,9 +248,7 @@
         }
         if (tracks.size === 0) return close();
         try {
-          // A tiny identical redraw keeps full-resolution stills streaming.
-          if (state.framing === 'original') context.drawImage(bitmap, 0, 0, 1, 1, 0, 0, 1, 1);
-          else paint();
+          paint(true);
         } catch {
           close();
         }

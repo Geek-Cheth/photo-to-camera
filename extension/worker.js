@@ -6,9 +6,10 @@ storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 async function stateFor(origin) {
   const { enabledOrigin } = await storage.get('enabledOrigin');
   if (!origin || origin !== enabledOrigin) return { enabled: false, image: null };
-  const current = await storage.get(['enabledOrigin', 'image', 'framing']);
+  const current = await storage.get(['enabledOrigin', 'image', 'framing', 'orientation']);
   if (current.enabledOrigin !== origin) return { enabled: false, image: null };
-  return { enabled: true, image: current.image, framing: current.framing };
+  const { image, framing, orientation } = current;
+  return { enabled: true, image, framing, orientation };
 }
 
 const scripts = [
@@ -32,7 +33,7 @@ async function badge() {
 async function disable(removePhoto = false) {
   const { enabledOrigin } = await storage.get('enabledOrigin');
   await chrome.storage.session.remove('pending');
-  await storage.remove(removePhoto ? ['enabledOrigin', 'image'] : ['enabledOrigin']);
+  await storage.remove(removePhoto ? ['enabledOrigin', 'image', 'orientation'] : ['enabledOrigin']);
   await notifyTabs();
   await chrome.scripting.unregisterContentScripts();
   if (enabledOrigin) await chrome.permissions.remove({ origins: [hostPattern(enabledOrigin)] });
@@ -118,5 +119,5 @@ chrome.runtime.onInstalled.addListener(reconcile);
 chrome.runtime.onStartup.addListener(reconcile);
 chrome.permissions.onRemoved.addListener(reconcile);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.image || changes.enabledOrigin || changes.framing)) notifyTabs();
+  if (area === 'local' && (changes.image || changes.enabledOrigin || changes.framing || changes.orientation)) notifyTabs();
 });
