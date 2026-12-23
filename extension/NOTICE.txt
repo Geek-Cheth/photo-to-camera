@@ -8,7 +8,7 @@ It is distributed without warranty, including any implied warranty of
 merchantability or fitness for a particular purpose. See LICENSE.txt.
 
 Source and build instructions for this release
-https://github.com/Geek-Cheth/photo-to-camera/tree/v1.1.0
+https://github.com/Geek-Cheth/photo-to-camera/tree/v1.2.0
 
 Privacy policy
 https://github.com/Geek-Cheth/photo-to-camera/blob/main/PRIVACY.md

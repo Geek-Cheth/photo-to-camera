@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { after, before, test } from 'node:test';
+import { after, before, beforeEach, test } from 'node:test';
 import { fixtureExtension } from '../scripts/fixture.js';
 import { rm } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -45,6 +45,10 @@ before(async () => {
       return canvas.toDataURL('image/jpeg');
     });
   });
+});
+
+beforeEach(async () => {
+  await worker.evaluate(() => chrome.storage.local.remove('framing'));
 });
 
 after(async () => {
@@ -210,29 +214,96 @@ test('a broken enabled image rejects capture without falling back to hardware', 
     .then(() => 'unexpected camera', error => error.name)), 'NotReadableError');
 });
 
-test('portrait requests get a centered crop at the requested resolution', async t => {
-  const striped = await context.pages()[0].evaluate(() => {
+async function markedPhoto(width, height) {
+  return context.pages()[0].evaluate(({ width, height }) => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 600;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = 'blue';
-    ctx.fillRect(0, 0, 1200, 600);
-    ctx.fillStyle = 'red';
-    ctx.fillRect(400, 0, 400, 600);
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, width, height);
+    // Distinct corners expose mirroring, rotation and missing edges.
+    for (const [x, y, color] of [[0, 0, 'red'], [1, 0, 'lime'], [0, 1, 'blue'], [1, 1, 'yellow']]) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x * (width - 80), y * (height - 80), 80, 80);
+    }
+    // A centered 1:2 crop of the landscape photo keeps exactly these bands.
+    ctx.fillStyle = 'cyan';
+    ctx.fillRect(width / 2 - 100, 0, 100, height);
+    ctx.fillStyle = 'magenta';
+    ctx.fillRect(width / 2, 0, 100, height);
     return canvas.toDataURL('image/jpeg');
-  });
-  await configure(striped);
-  const { page } = await capture(t, { video: { width: { exact: 320 }, height: { ideal: 640 } } });
-  await expectPhoto(page, [255, 0, 0]);
-  const result = await page.evaluate(() => {
+  }, { width, height });
+}
+
+function corners(left, top, right, bottom) {
+  return [
+    [left + 8, top + 8, [255, 0, 0]], [right - 8, top + 8, [0, 255, 0]],
+    [left + 8, bottom - 8, [0, 0, 255]], [right - 8, bottom - 8, [255, 255, 0]],
+  ];
+}
+
+async function expectFrame(page, width, height, samples) {
+  await page.waitForFunction(({ width, height, samples }) => {
     const video = document.querySelector('video');
-    const ctx = document.createElement('canvas').getContext('2d');
-    ctx.drawImage(video, 0, 0, 1, 1, 0, 0, 1, 1);
-    return [video.videoWidth, video.videoHeight, ctx.getImageData(0, 0, 1, 1).data[0]];
-  });
-  assert.deepEqual(result.slice(0, 2), [320, 640]);
-  assert.ok(result[2] > 230, 'Top left corner should be within the red center stripe');
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+        video.videoWidth !== width || video.videoHeight !== height) return false;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    return samples.every(([x, y, rgb]) => {
+      const pixel = ctx.getImageData(x, y, 1, 1).data;
+      return rgb.every((value, i) => Math.abs(pixel[i] - value) < 20);
+    });
+  }, { width, height, samples });
+}
+
+test('crop centers the photo at the requested portrait resolution', async t => {
+  await configure(await markedPhoto(800, 400));
+  await worker.evaluate(() => chrome.storage.local.set({ framing: 'crop' }));
+  const { page } = await capture(t, { video: { width: { exact: 320 }, height: { ideal: 640 } } });
+  await expectFrame(page, 320, 640, [
+    [8, 8, [0, 255, 255]], [312, 8, [255, 0, 255]],
+    [8, 632, [0, 255, 255]], [312, 632, [255, 0, 255]],
+  ]);
+});
+
+test('fit moves the black bars when a portrait photo replaces a landscape photo', async t => {
+  await configure(await markedPhoto(800, 400));
+  await worker.evaluate(() => chrome.storage.local.set({ framing: 'fit' }));
+  const { page } = await capture(t, { video: { width: 400, height: 400 } });
+  const black = [0, 0, 0];
+  await expectFrame(page, 400, 400, [
+    ...corners(0, 100, 400, 300),
+    [200, 8, black], [200, 92, black], [200, 308, black], [200, 392, black],
+  ]);
+  await configure(await markedPhoto(400, 800));
+  await expectFrame(page, 400, 400, [
+    ...corners(100, 0, 300, 400),
+    [8, 200, black], [92, 200, black], [308, 200, black], [392, 200, black],
+  ]);
+});
+
+test('original uses decoded dimensions by default and survives live changes on one track', async t => {
+  await configure(await markedPhoto(400, 800));
+  const { page } = await capture(t, { video: { width: { exact: 320 }, height: { exact: 640 } } });
+  const track = await page.evaluateHandle(() => document.querySelector('video').srcObject.getVideoTracks()[0]);
+  await expectFrame(page, 400, 800, corners(0, 0, 400, 800));
+  await configure(await markedPhoto(800, 400));
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400));
+
+  await worker.evaluate(() => chrome.storage.local.set({ framing: 'fit' }));
+  await expectFrame(page, 320, 640, [
+    ...corners(0, 240, 320, 400), [160, 232, [0, 0, 0]], [160, 408, [0, 0, 0]],
+  ]);
+  await worker.evaluate(() => chrome.storage.local.set({ framing: 'crop' }));
+  await expectFrame(page, 320, 640, [[8, 8, [0, 255, 255]], [312, 632, [255, 0, 255]]]);
+  await worker.evaluate(() => chrome.storage.local.set({ framing: 'original' }));
+  await expectFrame(page, 800, 400, corners(0, 0, 800, 400));
+  assert.ok(await track.evaluate(original => original.readyState === 'live' &&
+    document.querySelector('video').srcObject.getVideoTracks()[0] === original));
 });
 
 test('only a matching, unexpired grant completes a switch after the popup closes', async t => {
@@ -268,4 +339,43 @@ test('only a matching, unexpired grant completes a switch after the popup closes
     document.querySelector('video').srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
   });
   await expectPhoto(page, [255, 0, 0]);
+});
+
+test('the gear preserves a tall upload and saves keyboard framing changes across popup visits', async t => {
+  await worker.evaluate(() => chrome.storage.local.clear());
+  const popup = await context.newPage();
+  t.after(() => popup.close());
+  popup.setDefaultTimeout(10000);
+  await popup.goto(new URL('popup.html', worker.url()).href);
+  await popup.waitForSelector('#hint:not(:empty)');
+  const gear = popup.getByRole('button', { name: 'Camera framing settings' });
+  assert.equal(await gear.getAttribute('aria-expanded'), 'false');
+  await gear.click();
+  const radio = name => popup.getByRole('radio', { name });
+  assert.ok(await radio('Original').isChecked());
+  const data = await markedPhoto(1200, 2400);
+  await popup.locator('#file').setInputFiles({
+    name: 'portrait.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(data.split(',')[1], 'base64'),
+  });
+  await popup.getByText('1200 × 2400').waitFor();
+  const preview = popup.locator('#preview');
+  assert.equal(await preview.evaluate(img => getComputedStyle(img).objectFit), 'contain');
+  const size = await preview.boundingBox();
+  assert.ok(size.height <= 190 && size.y + size.height <= (await popup.locator('#choose').boundingBox()).y);
+  assert.ok(await popup.evaluate(() => document.body.offsetHeight < 600 && document.body.scrollWidth <= 368));
+  await radio('Fit').check();
+  assert.equal(await preview.evaluate(img => getComputedStyle(img).backgroundColor), 'rgb(0, 0, 0)');
+  await popup.keyboard.press('ArrowRight');
+  assert.ok(await radio('Crop').isChecked());
+  assert.equal(await preview.evaluate(img => getComputedStyle(img).objectFit), 'cover');
+  await popup.keyboard.press('Escape');
+  assert.equal(await gear.getAttribute('aria-expanded'), 'false');
+  assert.ok(await gear.evaluate(button => button === document.activeElement));
+  await popup.reload();
+  await popup.waitForSelector('#hint:not(:empty)');
+  await gear.click();
+  assert.ok(await radio('Crop').isChecked());
+  await radio('Original').check();
+  await popup.getByText('1200 × 2400').waitFor();
+  assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get('framing')).framing), 'original');
 });

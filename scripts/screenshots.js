@@ -176,6 +176,12 @@ try {
   assert.equal(await popup.locator('#host').textContent(), new URL(origin).host);
   await popup.locator('[data-mode=light]').click();
   await capture(site, popup, '02-choose-photo.png');
+  async function savePicker(theme) {
+    await popup.locator('[data-mode=' + theme + ']').click();
+    await popup.locator('body').screenshot({ path: 'assets/' + theme + '.png', scale: 'css' });
+  }
+  await savePicker('dark');
+  await savePicker('light');
 
   await choose(popup, coast);
   await popup.getByRole('switch').click();
@@ -194,6 +200,7 @@ try {
   await popup.locator('[data-mode=dark]').click();
   await choose(popup, lake);
   await checkFeed(site, popup);
+  await popup.locator('#settings').click();
   await capture(site, popup, '03-dark-theme.png');
 } finally {
   await context?.close();

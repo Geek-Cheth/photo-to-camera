@@ -23,12 +23,44 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9.1 9.1 0 1 0 10 10Z"/></svg>
       </button>
     </div>
+    <button id="settings" title="Camera framing" aria-label="Camera framing settings" aria-controls="framing" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="m9.5 4 .55-2h3.9l.55 2 2 .85 1.8-1.05 2.85 2.85L20 8.5l.8 2 2.2.55v3.9l-2.2.55-.8 2 1.15 1.85-2.85 2.85-1.8-1.05-2 .85-.55 2h-3.9l-.55-2-2-.85-1.8 1.05-2.85-2.85L4 17.5l-.8-2L1 14.95v-3.9l2.2-.55.8-2-1.15-1.85L5.7 3.8l1.8 1.05Z" transform="translate(1.2 .3) scale(.9)"/>
+        <circle cx="12" cy="12" r="3.3"/>
+      </svg>
+    </button>
   </header>
 
   <main>
+    <section id="framing" aria-labelledby="framing-title" hidden>
+      <div class="row">
+        <strong id="framing-title">Camera framing</strong>
+        <small id="live" hidden>Applies live</small>
+      </div>
+      <div class="options" role="radiogroup" aria-labelledby="framing-title" aria-describedby="framing-note">
+        <label>
+          <input type="radio" name="framing" value="original" checked>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="14" cy="8" r="1"/></svg>
+          Original
+        </label>
+        <label>
+          <input type="radio" name="framing" value="fit">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M8 5v14m8-14v14"/></svg>
+          Fit
+        </label>
+        <label>
+          <input type="radio" name="framing" value="crop">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg>
+          Crop
+        </label>
+      </div>
+      <p id="framing-note" aria-live="polite"></p>
+    </section>
+
     <section id="frame" aria-label="Camera preview">
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
       <img id="preview" alt="Your camera photo" hidden>
+      <span id="size" hidden></span>
       <button id="choose">
         <span class="pick">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>

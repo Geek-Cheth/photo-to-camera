@@ -5,6 +5,15 @@ const toggle = $('toggle');
 const frame = $('frame');
 const hint = $('hint');
 const file = $('file');
+const preview = $('preview');
+const settings = $('settings');
+const options = document.querySelectorAll('input[name=framing]');
+const descriptions = {
+  original: 'Send the full photo at its saved pixel dimensions.',
+  fit: 'Keep the whole photo with black bars as needed.',
+  crop: 'Fill the camera frame by trimming the edges.',
+};
+let framing = 'original';
 let site = '';
 let tabId;
 let photo = '';
@@ -18,6 +27,44 @@ function setTheme(mode) {
   }
 }
 
+function showSettings(open) {
+  settings.setAttribute('aria-expanded', String(open));
+  $('framing').hidden = !open;
+}
+
+settings.onclick = () => showSettings($('framing').hidden);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('framing').hidden) {
+    event.preventDefault();
+    showSettings(false);
+    settings.focus();
+  }
+});
+
+function showFraming() {
+  frame.dataset.framing = framing;
+  for (const option of options) option.checked = option.value === framing;
+  $('framing-note').textContent = descriptions[framing];
+  $('size').textContent = framing === 'original'
+    ? (preview.naturalWidth ? preview.naturalWidth + ' × ' + preview.naturalHeight : '')
+    : '16:9 preview';
+}
+
+preview.onload = showFraming;
+for (const option of options) {
+  option.onchange = async () => {
+    framing = option.value;
+    showFraming();
+    try {
+      await storage.set({ framing });
+    } catch {
+      const stored = await storage.get('framing');
+      framing = Object.hasOwn(descriptions, stored.framing) ? stored.framing : 'original';
+      render('Could not save camera framing. Please try again.', true);
+    }
+  };
+}
+
 function render(message, error = false) {
   const elsewhere = active && active !== site;
   const host = active || site;
@@ -29,9 +76,11 @@ function render(message, error = false) {
   $('choose').disabled = $('remove').disabled = busy;
   $('label').textContent = photo ? 'Replace photo' : 'Choose photo';
   frame.classList.toggle('loaded', Boolean(photo));
-  $('preview').hidden = $('remove').hidden = !photo;
-  if (!photo) $('preview').removeAttribute('src');
-  else if ($('preview').src !== photo) $('preview').src = photo;
+  $('live').hidden = !active;
+  preview.hidden = $('size').hidden = $('remove').hidden = !photo;
+  if (!photo) preview.removeAttribute('src');
+  else if (preview.src !== photo) preview.src = photo;
+  showFraming();
   hint.classList.toggle('error', error);
 
   if (message) hint.textContent = message;
@@ -67,7 +116,10 @@ async function normalize(source) {
     throw new TypeError('Could not open this photo. Try another image.');
   });
   try {
-    const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+    // Preserve normal upload dimensions, including high-resolution portraits.
+    // Bound the memory needed by the live canvas and the stored JPEG.
+    const { width, height } = bitmap;
+    const scale = Math.min(1, 8192 / Math.max(width, height), Math.sqrt(16_000_000 / (width * height)));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -76,7 +128,14 @@ async function normalize(source) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.91);
+    // Leave room for the other preferences in chrome.storage.local.
+    for (const quality of [0.91, 0.8, 0.65, 0.5, 0.35]) {
+      const image = canvas.toDataURL('image/jpeg', quality);
+      if (image.startsWith('data:image/jpeg;') && image.length <= storage.QUOTA_BYTES - 65536) {
+        return { image, resized: scale < 1 };
+      }
+    }
+    throw new TypeError('This image needs more storage. Choose a smaller photo.');
   } finally {
     bitmap.close();
   }
@@ -85,9 +144,10 @@ async function normalize(source) {
 function choose(source) {
   if (!source) return;
   change(async () => {
-    const image = await normalize(source);
+    const { image, resized } = await normalize(source);
     await storage.set({ image });
     photo = image;
+    if (resized) return 'Large photo scaled down. The full image is available in Original and Fit.';
   });
 }
 
@@ -161,7 +221,9 @@ async function init() {
       // Browser pages and insecure origins cannot run the camera adapter.
     }
   }
-  const { theme = 'system', image = '', enabledOrigin = '' } = await storage.get(['theme', 'image', 'enabledOrigin']);
+  const { theme = 'system', image = '', enabledOrigin = '', framing: saved } =
+    await storage.get(['theme', 'image', 'enabledOrigin', 'framing']);
+  if (Object.hasOwn(descriptions, saved)) framing = saved;
   photo = image;
   active = enabledOrigin;
   setTheme(theme);

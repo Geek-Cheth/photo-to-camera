@@ -20,10 +20,16 @@
 
     if (typeof message.state?.enabled !== 'boolean') return;
     revision++;
-    // Do not retain or decode a photo supplied with a disabled state.
-    const image = message.state.enabled ? message.state.image : null;
-    for (const update of active) update(image);
+    const state = cameraState(message.state);
+    for (const update of active) update(state);
   });
+
+  function cameraState(state) {
+    // Do not retain or decode a photo supplied with a disabled state.
+    if (!state.enabled) return { enabled: false };
+    const { image, framing } = state;
+    return { enabled: true, image, framing: framing === 'fit' || framing === 'crop' ? framing : 'original' };
+  }
 
   function requestState() {
     return new Promise((resolve, reject) => {
@@ -36,7 +42,7 @@
         if (typeof state?.enabled !== 'boolean') {
           reject(new DOMException('Photo camera state unavailable.', 'NotReadableError'));
         } else {
-          resolve(state.enabled ? { enabled: true, image: state.image } : { enabled: false });
+          resolve(cameraState(state));
         }
       }
       pending.set(id, finish);
@@ -48,12 +54,30 @@
     });
   }
 
-  function bounded(value, fallback, limit) {
+  function constrained(value, fallback, limit, floor = 1) {
     const target = typeof value === 'number' ? value : value?.exact ?? value?.ideal;
     const preferred = Number.isFinite(target) && target > 0 ? target : fallback;
-    const min = Number.isFinite(value?.min) ? value.min : 1;
+    const min = Number.isFinite(value?.min) ? value.min : floor;
     const max = Number.isFinite(value?.max) ? value.max : limit;
-    return Math.round(Math.max(1, Math.min(limit, max, Math.max(min, preferred))));
+    return Math.max(floor, Math.min(limit, max, Math.max(min, preferred)));
+  }
+
+  function frameSize(video) {
+    const { width, height, aspectRatio } = video;
+    const ratio = constrained(aspectRatio, 16 / 9, 1920, 1 / 1920);
+    let h = constrained(height, 720, 1920);
+    let w = constrained(width, h * ratio, 1920);
+    h = constrained(height, w / ratio, 1920);
+    if (aspectRatio) {
+      // Adjust preferred dimensions for the ratio, preserving exact values and bounds.
+      const target = constrained(aspectRatio, w / h, 1920, 1 / 1920);
+      const required = (value, size) =>
+        constrained({ exact: value?.exact, min: value?.min, max: value?.max }, size, 1920);
+      w = required(width, Math.min(w, h * target));
+      h = required(height, w / target);
+      w = required(width, h * target);
+    }
+    return { width: Math.round(w), height: Math.round(h) };
   }
 
   async function decode(image) {
@@ -84,15 +108,31 @@
     return stream;
   }
 
-  function photoStream(video, bitmap) {
+  function photoStream(video, bitmap, state) {
+    let frame;
     let canvas;
     let context;
     const tracks = new Set();
     let timer;
     let generation = 0;
 
+    function resize() {
+      const { width, height } = state.framing === 'original' ? bitmap : frame;
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+    }
+
     function paint() {
-      const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
+      if (state.framing === 'original') {
+        context.drawImage(bitmap, 0, 0);
+        return;
+      }
+      const fit = state.framing === 'fit';
+      if (fit) {
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      const scale = (fit ? Math.min : Math.max)(canvas.width / bitmap.width, canvas.height / bitmap.height);
       const width = bitmap.width * scale;
       const height = bitmap.height * scale;
       context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
@@ -119,6 +159,7 @@
       generation++;
       bitmap.close();
       bitmap = null;
+      state = null;
       // Clear the backing canvas even if a site made a clone outside our wrappers.
       if (context) {
         context.fillStyle = '#000';
@@ -128,17 +169,23 @@
       tracks.clear();
     }
 
-    async function update(image) {
-      if (!image) return close();
+    async function update(nextState) {
+      if (!nextState.image) return close();
       const current = ++generation;
       try {
-        const next = await decode(image);
-        if (generation !== current) {
-          next.close();
+        if (nextState.image !== state.image) {
+          const next = await decode(nextState.image);
+          if (generation !== current) {
+            next.close();
+            return;
+          }
+          bitmap.close();
+          bitmap = next;
+        } else if (nextState.framing === state.framing) {
           return;
         }
-        bitmap.close();
-        bitmap = next;
+        state = nextState;
+        resize();
         paint();
       } catch {
         if (generation === current) close();
@@ -146,11 +193,10 @@
     }
 
     try {
+      frame = frameSize(video);
       canvas = document.createElement('canvas');
-      const height = bounded(video.height, 720, 1920);
-      canvas.width = bounded(video.width, height * 16 / 9, 1920);
-      canvas.height = bounded(video.height, canvas.width * 9 / 16, 1920);
-      const fps = bounded(video.frameRate, 30, 60);
+      resize();
+      const fps = Math.round(constrained(video.frameRate, 30, 60));
       context = canvas.getContext('2d', { alpha: false });
       if (!context) throw new DOMException('Photo canvas unavailable.', 'NotReadableError');
       const stream = canvas.captureStream(fps);
@@ -166,7 +212,9 @@
         }
         if (tracks.size === 0) return close();
         try {
-          paint();
+          // A tiny identical redraw keeps full-resolution stills streaming.
+          if (state.framing === 'original') context.drawImage(bitmap, 0, 0, 1, 1, 0, 0, 1, 1);
+          else paint();
         } catch {
           close();
         }
@@ -203,7 +251,7 @@
       throw changed();
     }
 
-    const { stream, close } = photoStream(video, bitmap);
+    const { stream, close } = photoStream(video, bitmap, state);
     let microphone;
     try {
       const audio = constraints.audio;

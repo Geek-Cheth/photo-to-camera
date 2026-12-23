@@ -3,7 +3,7 @@ No account, subscription or special hardware is required for the photo stream.
 1. Open https://webrtc.github.io/samples/src/content/getusermedia/gum/ in Chrome. Do not start the camera yet.
 2. Open Photo to Camera, choose a non-sensitive local JPEG or PNG and check that the switch names webrtc.github.io.
 3. Turn on Photo camera. Allow site access if Chrome asks. Reopen the popup if it closes and verify the ON badge.
-4. Click Open camera on the sample page. The video should show the selected still image. The sample is a third-party page, so use test artwork only.
+4. Click Open camera on the sample page. The video should show the full image. With a portrait photo, open the gear and switch from Original to Fit and Crop. Check for black bars in Fit and a centered crop in Crop. The sample is a third-party page, so use test artwork only.
 5. Replace the photo in the popup. The video should update. Refresh the sample and start the preview again to verify the setting persists.
 6. Switch off. The photo track ends. The page may retain its last frame. A new camera request now follows normal browser permissions, so do not restart video if you do not want to access a webcam.
 7. Remove the photo with the trash button. Reopen the popup to verify that the image is gone.

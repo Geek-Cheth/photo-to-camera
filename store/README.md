@@ -6,7 +6,7 @@ The package and listing materials are ready for publisher review. This project d
 
 Use the intended publisher's [Developer Dashboard](https://chrome.google.com/webstore/devconsole). Confirm [developer registration](https://developer.chrome.com/docs/webstore/register), any required one-time fee, two-step verification, contact email verification and the account's applicable identity or trader declarations. Only the publisher can make those declarations.
 
-Download [photo-to-camera-1.1.0.zip](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.1.0/photo-to-camera-1.1.0.zip) and verify it against [SHA256SUMS](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.1.0/SHA256SUMS). Alternatively, run `npm ci`, `npm test` and `npm run build` after [setting up Chromium](../CONTRIBUTING.md). The ZIP contains the extension at its root. Upload this ZIP alone. Do not upload the repository archive or the listing materials as the extension.
+Download [photo-to-camera-1.2.0.zip](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.2.0/photo-to-camera-1.2.0.zip) and verify it against [SHA256SUMS](https://github.com/Geek-Cheth/photo-to-camera/releases/download/v1.2.0/SHA256SUMS). Alternatively, run `npm ci`, `npm test` and `npm run build` after [setting up Chromium](../CONTRIBUTING.md). The ZIP contains the extension at its root. Upload this ZIP alone. Do not upload the repository archive or the listing materials as the extension.
 
 For a first listing, use **New item**. For an update, use the existing item's Package tab and a higher manifest version. See [Google's publishing workflow](https://developer.chrome.com/docs/webstore/publish).
 
@@ -32,7 +32,7 @@ Use the [128 × 128 icon](artwork/store-icon.png) included in the manifest, then
 
 1. [Photo and camera output](screenshots/01-camera-preview.png)
 2. [Photo picker](screenshots/02-choose-photo.png)
-3. [Live replacement in dark mode](screenshots/03-dark-theme.png)
+3. [Framing settings in dark mode](screenshots/03-dark-theme.png)
 
 Optional artwork includes a [440 × 280 small tile](artwork/small-tile.png) and a [1400 × 560 marquee](artwork/marquee.png). The preview website in the screenshots is a local demonstration. The popup and video are captured from the extension using original illustrations.
 
